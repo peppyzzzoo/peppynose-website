@@ -63,7 +63,7 @@ Login accepts one field: username, mobile number or email, then the password. An
 
 A visitor can skip login. That stores `pn_guest=1` (a normal cookie, plus localStorage and sessionStorage) and returns to a same-site `next` or `returnTo` path, or the referrer, or that language’s home page. An external `next` is ignored. The header still says Log in. The shop, cart and checkout are unchanged and do not require an account.
 
-The English, Hindi and Tamil home pages (`/`, `/index.html`, `/hi/`, `/ta/`, and their `index.html` files) run `login-gate.js` in `<head>` before the page paints. A first visit goes to that language’s `login.html?next=` the home page. Skip login and a successful login both return there. A `pn_logged_in` hint (not the HttpOnly session cookie) skips the gate; `/api/auth/me` clears a stale hint. Other pages, including the shop, are not gated. Known crawlers are not redirected, so the home page can still be indexed. A crawler that does not match that list and runs JavaScript will see the login page instead.
+No page asks for a login first: the home pages and the products open straight away, and the header has a "Log in" link. A login is asked for only where an account is needed: the account page, "Your details", and saving the pregnancy tracker to an account. Shopping does not need one.
 
 Sign in with Google uses the Google Identity Services button on the login page. The browser posts the ID token to `POST /api/auth/google`. The Worker checks the signature against Google’s JWKS, then `aud`, `iss`, `exp` and `email_verified`. It finds or creates the account by Google’s `sub`. It does not attach that Google id to a password account that already uses the same email, because the details form does not prove the person owns the address. That person is asked to log in with the password instead. A different Google account on an email that is already linked is refused. If two sign-ins for the same Google account collide, the second one still logs in. The same session cookie is used, including the stay-logged-in choice. The button is shown only when `GET /api/auth/config` returns a `google_client_id`. That value is the public OAuth web client id in `wrangler.toml`:
 
@@ -85,7 +85,7 @@ npm run dev          # http://localhost:8787/login.html
 ```
 `npm run dev` creates `shop/.dev.vars` if it is missing (`SESSION_SECRET`, `ORDER_SECRET`, `ADMIN_PASSWORD`). That file is gitignored. Do not commit it. Do not set `AUTH_TEST_FAST` in it: that weakens password hashing and is only for the unit tests.
 
-### Login analytics (is the login page costing visitors?)
+### Login analytics
 `peppynose/auth.js` sends these events through `pnTrack` (`peppynose/analytics.js`), so they reach Google Analytics only after the visitor taps "Accept" on the cookie banner. No name, email, mobile or username is sent.
 
 | Event | When | Extra fields |
@@ -96,7 +96,7 @@ npm run dev          # http://localhost:8787/login.html
 | `signup_success` | new account made | `method` |
 | `details_saved` | "Your details" saved | `first_time` |
 
-Every event also has `from_gate`: true when the landing-page login gate sent the visitor there. In Google Analytics, compare `login_page_view` (from_gate = true) with `login_skip` + `login_success` + `signup_success`: the gap is visitors who left at the login page.
+In Google Analytics, compare `login_page_view` with `login_skip` + `login_success` + `signup_success`: the gap is visitors who left the login page without either. (Events from before the home pages stopped asking for a login first also carry `from_gate`.)
 
 The local test server sets `AUTH_SIGNUP_MAX_IP=100` because every test signs up from one address. Do not set it on the live Worker; unset, the limit is 10 sign-ups per network per hour.
 

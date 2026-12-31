@@ -16,8 +16,9 @@ function person(project) {
 
 const homeUrl = /\/$|\/index(\.html)?$/;
 
-// login-gate.js replaces the landing page before it finishes loading. Playwright
-// then reports ERR_ABORTED. The redirect is the result the test is waiting for.
+// Opens a page without waiting for every image. A page that sends itself on
+// (e.g. to "Your details") ends the first load with ERR_ABORTED; the next page
+// is what the test checks.
 async function openPage(page, url) {
   try {
     await page.goto(url, { waitUntil: 'commit' });
@@ -236,57 +237,44 @@ test('Hindi and Tamil login pages and the header link do not overflow', async ({
   }
 });
 
-test('a first visit to the landing page opens login, and other pages do not', async ({ page }) => {
-  await openPage(page, '/index.html');
-  await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
-  expect(decodeURIComponent(new URL(page.url()).searchParams.get('next'))).toBe('/index.html');
-  await expect(page.locator('h1')).toHaveText('Welcome');
-  await expect(page.locator('#stay-logged-in')).toBeChecked();
-  await expect(page.locator('#google-slot')).toBeVisible();
-  await expectOneGoogleSignIn(page);
-  await expect(page.locator('#otp-request')).toHaveCount(0);
-  await expect(page.locator('main')).not.toContainText(/one-time code|OTP/i);
-  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
-  await expect(page.locator('#skip-login')).toBeVisible();
-  await expect(page.locator('.auth-switch a')).toHaveAttribute('href', /signup\.html\?next=/);
-
-  await openPage(page, '/');
-  await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
-
+test('a first visit opens the home page straight away in every language, and the header offers Log in', async ({ page }) => {
+  for (const [url, home, title] of [['/', homeUrl, 'little'], ['/index.html', homeUrl, 'little'], ['/hi/', /\/hi\/(index(\.html)?)?$/, 'पड़ाव'], ['/ta/index.html', /\/ta\/(index(\.html)?)?$/, 'கட்டத்திலும்']]) {
+    await openPage(page, url);
+    await expect(page).toHaveURL(home);
+    await expect(page.locator('h1')).toContainText(title);
+    await expect(page).not.toHaveURL(/login/);
+  }
   await page.goto('/products.html');
   await expect(page).toHaveURL(/\/products(\.html)?$/);
   await expect(page.locator('h1')).toBeVisible();
+  // The login page is one tap away, and has everything it had.
+  await page.goto('/');
+  const login = page.locator('header .pn-account');
+  await expect(login).toHaveText('Log in');
+  await login.click();
+  await expect(page).toHaveURL(/\/login(\.html)?$/);
+  await expect(page.locator('h1')).toHaveText('Welcome');
+  await expect(page.locator('#stay-logged-in')).toBeChecked();
+  await expectOneGoogleSignIn(page);
+  await expect(page.locator('#otp-request')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+  await expect(page.locator('#skip-login')).toBeVisible();
 });
 
-test('Skip login returns to the landing page and stays there on reload', async ({ page }) => {
-  await openPage(page, '/');
-  await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
-  await page.locator('#skip-login').click();
-  await expect(page).toHaveURL(homeUrl);
-  await expect(page.locator('h1')).toContainText('little');
-  await page.reload();
-  await expect(page).toHaveURL(homeUrl);
-  await expect(page.locator('h1')).toContainText('little');
-  const guest = await page.evaluate(() => ({
-    local: localStorage.getItem('pn_guest'),
-    session: sessionStorage.getItem('pn_guest')
-  }));
-  expect(guest.local).toBe('1');
-  expect(guest.session).toBe('1');
-});
-
-test('a first visit can sign up, must fill details, then stays on the home page', async ({ page }, testInfo) => {
+test('a visitor can sign up from the header, must fill details, then is back on the home page', async ({ page }, testInfo) => {
   const project = testInfo.project.name;
   await openPage(page, '/');
-  await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
+  await expect(page).toHaveURL(homeUrl);
+  await page.locator('header .pn-account').click();
+  await expect(page).toHaveURL(/\/login(\.html)?$/);
   await expect(page.locator('h1')).toHaveText('Welcome');
   await expect(page.locator('#stay-logged-in')).toBeChecked();
   await expectOneGoogleSignIn(page);
   await expect(page.locator('#otp-request')).toHaveCount(0);
   const link = page.locator('.auth-switch a');
-  await expect(link).toHaveAttribute('href', /signup\.html\?next=/);
+  await expect(link).toHaveAttribute('href', /signup\.html$/);
   await link.click();
-  await expect(page).toHaveURL(/\/signup(\.html)?\?next=/);
+  await expect(page).toHaveURL(/\/signup(\.html)?$/);
   await page.getByLabel('Username', { exact: true }).fill(`gate.${project}`);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
@@ -313,7 +301,7 @@ test('a first visit can sign up, must fill details, then stays on the home page'
   await expect(page.locator('h1')).toContainText('little');
 });
 
-test('a logged-in visitor sees the landing page, and logout shows login again', async ({ page }, testInfo) => {
+test('a logged-in or logged-out visitor sees the home page, and can log in again', async ({ page }, testInfo) => {
   const project = testInfo.project.name;
   const who = { username: `gate.${project}` };
   const loggedIn = await page.request.post('/api/auth/login', { data: { identifier: who.username, password } });
@@ -334,7 +322,8 @@ test('a logged-in visitor sees the landing page, and logout shows login again', 
 
   await logOut(page);
   await openPage(page, '/index.html');
-  await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
+  await expect(page).toHaveURL(homeUrl);
+  await page.goto('/login.html');
   await page.getByLabel('Username / mobile number / email').fill(who.username);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -349,8 +338,7 @@ test('the logged-in hint lasts only as long as the login cookie', async ({ page,
     cookies: Object.fromEntries((await context.cookies()).map(c => [c.name, c.expires]))
   });
   const logIn = async stay => {
-    await openPage(page, '/index.html');
-    await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
+    await page.goto('/login.html');
     await page.getByLabel('Username / mobile number / email').fill(who.username);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.locator('#stay-logged-in').setChecked(stay);
@@ -404,30 +392,21 @@ async function recordEvents(page) {
 }
 const events = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('test_events') || '[]'));
 
-test('the login funnel is measured: gate view, skip, login and sign-up, with no personal data', async ({ page, browser }, testInfo) => {
+test('the login page is measured: view, skip, login and sign-up, with no personal data', async ({ page, browser }, testInfo) => {
   await recordEvents(page);
-  await openPage(page, '/');
-  await expect(page).toHaveURL(/\/login(\.html)?\?next=/);
-  await expect.poll(async () => (await events(page)).find(e => e.name === 'login_page_view')).toMatchObject({ page: 'login', from_gate: true, logged_in: false });
+  await page.goto('/');
+  await page.locator('header .pn-account').click();
+  await expect(page).toHaveURL(/\/login(\.html)?$/);
+  await expect.poll(async () => (await events(page)).find(e => e.name === 'login_page_view')).toMatchObject({ page: 'login', logged_in: false });
   await page.getByRole('button', { name: 'Skip login' }).click();
   await expect(page).toHaveURL(homeUrl);
-  expect((await events(page)).find(e => e.name === 'login_skip')).toMatchObject({ from_gate: true });
+  expect((await events(page)).some(e => e.name === 'login_skip')).toBe(true);
 
-  // A login page opened directly is not from the gate.
-  const ctx = await browser.newContext();
-  const direct = await ctx.newPage();
-  await recordEvents(direct);
-  await direct.goto('/login.html');
-  await expect.poll(async () => (await events(direct)).find(e => e.name === 'login_page_view')).toMatchObject({ from_gate: false });
-  await ctx.close();
-
-  // Gate → sign up → details: each step is counted once.
+  // Sign up → details: each step is counted once.
   const fresh = await browser.newContext();
   const p2 = await fresh.newPage();
   await recordEvents(p2);
-  await openPage(p2, '/');
-  await expect(p2).toHaveURL(/\/login(\.html)?\?next=/);
-  await p2.locator('.auth-switch a').click();
+  await p2.goto('/signup.html');
   const username = `funnel.${testInfo.project.name}`;
   await p2.getByLabel('Username', { exact: true }).fill(username);
   await p2.getByLabel('Password', { exact: true }).fill(password);
@@ -439,14 +418,14 @@ test('the login funnel is measured: gate view, skip, login and sign-up, with no 
   await p2.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(p2).toHaveURL(homeUrl);
   const seen = await events(p2);
-  expect(seen.find(e => e.name === 'signup_success')).toMatchObject({ method: 'password', from_gate: true });
-  expect(seen.find(e => e.name === 'details_saved')).toMatchObject({ first_time: true, from_gate: true });
-  expect(seen.filter(e => e.name === 'login_page_view').map(e => e.page)).toEqual(['login', 'signup', 'details']);
-  // Nothing personal in any event.
+  expect(seen.find(e => e.name === 'signup_success')).toMatchObject({ method: 'password' });
+  expect(seen.find(e => e.name === 'details_saved')).toMatchObject({ first_time: true });
+  expect(seen.filter(e => e.name === 'login_page_view').map(e => e.page)).toEqual(['signup', 'details']);
+  // Nothing personal in any event, and no gate field any more.
   const text = JSON.stringify(seen);
-  for (const secret of [username, password, 'Funnel Amma', '@example.com']) expect(text).not.toContain(secret);
+  for (const secret of [username, password, 'Funnel Amma', '@example.com', 'from_gate']) expect(text).not.toContain(secret);
 
-  // A later login is counted as a login, no longer from the gate.
+  // A later login is counted as a login.
   await fresh.clearCookies();
   await p2.evaluate(() => { localStorage.clear(); sessionStorage.removeItem('test_events'); });
   await p2.goto('/login.html');
@@ -454,41 +433,7 @@ test('the login funnel is measured: gate view, skip, login and sign-up, with no 
   await p2.getByLabel('Password', { exact: true }).fill(password);
   await p2.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(p2).toHaveURL(homeUrl);
-  expect((await events(p2)).find(e => e.name === 'login_success')).toMatchObject({ method: 'password', from_gate: false });
+  expect((await events(p2)).find(e => e.name === 'login_success')).toMatchObject({ method: 'password' });
   await fresh.close();
 });
 
-test('Hindi and Tamil landing pages open their own login page', async ({ page }) => {
-  await openPage(page, '/hi/');
-  await expect(page).toHaveURL(/\/hi\/login(\.html)?\?next=/);
-  expect(decodeURIComponent(new URL(page.url()).searchParams.get('next'))).toBe('/hi/index.html');
-  await page.getByRole('button', { name: 'लॉगिन छोड़ें' }).click();
-  await expect(page).toHaveURL(/\/hi\/(index(\.html)?)?$/);
-  await page.reload();
-  await expect(page.locator('h1')).toContainText('पड़ाव');
-
-  await page.evaluate(() => {
-    localStorage.removeItem('pn_guest');
-    sessionStorage.removeItem('pn_guest');
-    document.cookie = 'pn_guest=; Path=/; Max-Age=0; SameSite=Lax; Secure';
-  });
-  await openPage(page, '/ta/index.html');
-  await expect(page).toHaveURL(/\/ta\/login(\.html)?\?next=/);
-  expect(decodeURIComponent(new URL(page.url()).searchParams.get('next'))).toBe('/ta/index.html');
-  await page.getByRole('button', { name: 'உள்நுழையாமல் தொடரவும்' }).click();
-  await expect(page).toHaveURL(/\/ta\/(index(\.html)?)?$/);
-  await expect(page.locator('h1')).toContainText('கட்டத்திலும்');
-});
-
-test('a search crawler stays on the English landing page', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({
-    baseURL,
-    userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
-  });
-  const page = await context.newPage();
-  await openPage(page, '/index.html');
-  await expect(page).toHaveURL(homeUrl);
-  await expect(page).not.toHaveURL(/\/login/);
-  await expect(page.locator('h1')).toContainText('little');
-  await context.close();
-});
