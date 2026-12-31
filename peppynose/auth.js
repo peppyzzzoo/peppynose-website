@@ -504,11 +504,8 @@
   }
 
   // Analytics for the login page (analytics.js; sent only after cookie consent).
-  // from_gate: the landing-page login gate sent this visitor here.
   // No name, email, mobile or username is ever sent.
-  const fromGate = () => { try { return sessionStorage.getItem('pn_gate') === '1'; } catch { return false; } };
-  const endGate = () => { try { sessionStorage.removeItem('pn_gate'); } catch { /* private mode */ } };
-  const track = (name, params) => { if (window.pnTrack) window.pnTrack(name, Object.assign({ from_gate: fromGate() }, params || {})); };
+  const track = (name, params) => { if (window.pnTrack) window.pnTrack(name, params || {}); };
 
   function rememberGuest() { rememberFlag('pn_guest'); }
   // The logged-in hint lasts as long as the session cookie: 30 days with "Stay
@@ -573,10 +570,10 @@
     location.assign(next);
   }
 
-  // A stale pn_logged_in hint is corrected from /api/auth/me. A real session
-  // on the login page with a safe next goes back to that page. An incomplete
-  // profile goes to the details page instead.
-  function leaveForGate(meKnown, me) {
+  // An incomplete profile goes to the details page, and the details page
+  // without a login goes to the login page. A real session on the login page
+  // with a safe next goes back to that page. No page asks for a login first.
+  function leaveIfNeeded(meKnown, me) {
     const loggedIn = !!(meKnown && me && me.user);
     if (loggedIn && !me.user.profile_complete && pageKind() !== 'details') {
       goDetails();
@@ -594,15 +591,7 @@
         return true;
       }
     }
-    if (!window.pnLoginGate || !meKnown || loggedIn) return false;
-    const state = window.pnLoginGate.readState();
-    state.loggedInHint = false;
-    const choice = window.pnLoginGate.decide(state);
-    if (!choice.redirect) return false;
-    globalThis.__pnLoginLeaving = true;
-    if (window.pnLoginGate.markGate) window.pnLoginGate.markGate();
-    location.replace(choice.redirect);
-    return true;
+    return false;
   }
 
   function guestTarget() {
@@ -627,7 +616,6 @@
     btn.dataset.bound = '1';
     btn.addEventListener('click', () => {
       track('login_skip');
-      endGate();
       rememberGuest();
       location.assign(guestTarget());
     });
@@ -664,7 +652,6 @@
           return;
         }
         track(mode === 'signup' ? 'signup_success' : 'login_success', { method: 'password' });
-        if (data.user.profile_complete) endGate();
         goAfterAuth(data.user, stay);
       } catch {
         if (err) err.textContent = t.network;
@@ -694,7 +681,6 @@
         return;
       }
       track(data.created ? 'signup_success' : 'login_success', { method: 'google' });
-      if (data.user.profile_complete) endGate();
       goAfterAuth(data.user, stay);
     } catch {
       if (err) err.textContent = t.network;
@@ -803,8 +789,7 @@
           return;
         }
         track('details_saved', { first_time: !me.user.profile_complete });
-        endGate();
-        refreshLogin();
+          refreshLogin();
         const next = safeNext(new URLSearchParams(location.search).get('next')) || path('index.html');
         location.assign(next);
       } catch {
@@ -857,7 +842,7 @@
     if (meKnown && me && me.user) refreshLogin();
     else if (meKnown) clearLogin();
     carryNext();
-    if (leaveForGate(meKnown, me)) return;
+    if (leaveIfNeeded(meKnown, me)) return;
     if (pageKind()) track('login_page_view', { page: pageKind(), logged_in: !!(me && me.user) });
     // Other scripts (tracker-sync.js) read the login from here instead of asking again.
     window.pnAuth = { known: meKnown, me: me || null, api: apiBase() };
