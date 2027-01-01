@@ -41,13 +41,18 @@ Customers type the code at checkout. `src/coupons.js` works out the discount on 
 ## Opening the shop to the public
 One switch on the live Worker: `SHOP_LIVE = "1"` (in `wrangler.toml` `[vars]`, or in the Cloudflare dashboard). It only counts when real payments are on too: `PAYMENT_MODE = "razorpay"` and both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` set as secrets (`src/worker.js` `shopLive`). Then:
 - `GET /api/catalogue` returns `live: true`.
-- The website (`peppynose/shop-link.js`) shows a **Buy from Peppynose** button next to Amazon.in and Flipkart, on the Shop page and on each buy page, for products the shop sells with stock. The Amazon.in and Flipkart buttons stay. Clicks are counted as the `shop_click` event (after cookie consent).
-- The shop pages drop the "Test shop" banner, and invoices drop the "TEST INVOICE" line.
+- The website switches over (`peppynose/shop-link.js`, on every page that links to Amazon.in or Flipkart):
+  - each pack's Amazon.in / Flipkart "Check price" buttons become **Add to cart** and **Buy now**, with the shop's price (and MRP). Packs are matched by Amazon ASIN or Flipkart pid, which `/api/catalogue` sends with each pack (the `amazon` and `flipkart` columns). A pack with no stock shows **Out of stock**. A product the shop does not sell (the LCD tablet) keeps its marketplace buttons.
+  - Add to cart opens `cart.html#add=<sku>` (adds one pack); Buy now opens `checkout.html#buy=<sku>`: checkout for that pack only, the cart is left as it is. The shop product page has the same two buttons.
+  - the store buttons (home hero and band) become one **Shop now** button, the footer store links one **Peppynose shop** link, and the lines that say to buy, ship or return through Amazon / Flipkart are reworded (home, products page, buy pages, footer). Star ratings and reviews from Amazon.in and Flipkart stay, and so do the contact page's links to past marketplace orders.
+  - clicks are counted as the `shop_click` event with `action` `add` or `buy` (after cookie consent).
+- The shop pages drop the "Test shop" banner and the "Also on Amazon.in and Flipkart" line, and invoices drop the "TEST INVOICE" line.
 
-Until then the website shows no shop buttons at all. Before switching it on: GSTIN in settings, CA-confirmed GST, a real ₹1 order end to end.
+Until then the website is unchanged (Amazon.in and Flipkart only). Not switched by this: the FAQ, About, Shipping, Returns, Privacy and Terms texts and the page descriptions for Google, which still describe selling through the marketplaces. They need new wording before going live. Before switching it on: GSTIN in settings, CA-confirmed GST, a real ₹1 order end to end.
 
 ## Test-only things to decide before going live
-- Payment is a pretend page (`PAYMENT_MODE=mock`). Razorpay is ready in the code; it needs Razorpay keys
+- Payment is a pretend page (`PAYMENT_MODE=mock`). The server side of Razorpay is ready (`razorpayOrder`, `/api/pay/razorpay`),
+  but the customer's payment screen is not built yet: checkout still goes to the pretend page. It also needs Razorpay keys
   (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) and `PAYMENT_MODE=razorpay`.
 - Delivery ₹49, free from ₹499 — test values.
 - HSN, MRP, net quantity, origin and weight come from Seller Central (23 Oct 2026). GST rate 18% for every product (confirmed by the owner, 24 Oct 2026). The LCD tablet is not sold in the shop. BIS: not needed for teethers, kitchen set, foam mat (owner, 24 Oct 2026). Knee pad importer address: none given (owner).

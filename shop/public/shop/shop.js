@@ -44,10 +44,28 @@
   let catP;
   const cat = () => catP || (catP = api('/api/catalogue'));
   // The "Test shop" banner goes once the owner turns the shop on (worker.js shopLive).
-  cat().then(c => { if (c.live) document.querySelectorAll('.shop-test').forEach(b => b.remove()); }).catch(() => { });
+  // So does the "Also on Amazon.in and Flipkart" line: once open, people buy here.
+  cat().then(c => { if (c.live) document.querySelectorAll('.shop-test, .sh-also').forEach(b => b.remove()); }).catch(() => { });
   const bySku = c => { const m = new Map(); c.products.forEach(p => p.variants.forEach(v => m.set(v.sku, { p, v }))); return m; };
   const hash = () => new URLSearchParams(location.hash.slice(1));
   const fail = (el, e) => { el.innerHTML = `<p class="sh-err">${esc(msg(e))}</p>`; };
+
+  // ---- "Buy now": checkout for one pack only, leaving the cart as it is ----
+  // Kept for this tab only (sessionStorage). Without it, Buy now falls back to the cart.
+  const BUY = 'pn_buynow';
+  const buyNow = () => { try { const v = JSON.parse(sessionStorage.getItem(BUY) || 'null'); return Array.isArray(v) && v.length && v.every(i => i && typeof i.sku === 'string' && Number.isInteger(i.qty) && i.qty > 0) ? v : null; } catch { return null; } };
+  const setBuyNow = v => { try { if (v) sessionStorage.setItem(BUY, JSON.stringify(v)); else sessionStorage.removeItem(BUY); return true; } catch { return false; } };
+  const addToCart = (sku, qty) => { const c = read(), l = c.find(i => i.sku === sku); if (l) l.qty = Math.min(MAX, l.qty + qty); else c.push({ sku, qty: Math.min(MAX, qty) }); write(c); };
+  const startBuyNow = (sku, qty) => { if (!setBuyNow([{ sku, qty: Math.min(MAX, qty) }])) addToCart(sku, qty); };
+
+  // Links from www.peppynose.com (shop-link.js): cart.html#add=<sku> adds one pack and shows the
+  // cart; checkout.html#buy=<sku> goes to checkout with that pack only. The link is used once.
+  {
+    const h = hash(), add = h.get('add'), buy = h.get('buy'), ok = x => typeof x === 'string' && /^[a-z0-9-]{1,80}$/.test(x);
+    const used = () => history.replaceState(null, '', location.pathname + location.search);
+    if (ok(add) && $('cart')) { addToCart(add, 1); used(); }
+    if (ok(buy) && $('checkout')) { startBuyNow(buy, 1); used(); }
+  }
 
   // ---- shop home: live "from" prices ----
   if (document.querySelector('[data-from]')) cat().then(c => c.products.forEach(p => {
@@ -58,14 +76,14 @@
   // ---- product page ----
   const form = $('buy-form');
   if (form) {
-    const qty = $('qty'), note = $('stock-note'), add = form.querySelector('.sh-add');
+    const qty = $('qty'), note = $('stock-note'), add = form.querySelector('.sh-add'), now = form.querySelector('[data-buy-now]');
     let stock = {};
     const clamp = () => { const v = Math.max(1, Math.min(MAX, parseInt(qty.value, 10) || 1)); qty.value = v; return v; };
     const sku = () => form.querySelector('input[name="sku"]:checked').value;
     const refresh = () => {
       const s = stock[sku()];
       if (s === undefined) return;
-      add.disabled = s === 0;
+      add.disabled = s === 0; if (now) now.disabled = s === 0;
       note.textContent = s === 0 ? t('stock_out') : s <= 5 ? t('stock_low', { n: s }) : t('stock_ok');
       note.classList.toggle('low', s <= 5);
     };
@@ -82,6 +100,7 @@
       e.preventDefault();
       const s = sku(), n = clamp(), c = read(), line = c.find(i => i.sku === s);
       const max = Math.min(MAX, stock[s] ?? MAX);
+      if (e.submitter && e.submitter.hasAttribute('data-buy-now')) { startBuyNow(s, Math.min(max, n)); location.href = 'checkout.html'; return; }
       if (line) line.qty = Math.min(max, line.qty + n); else c.push({ sku: s, qty: Math.min(max, n) });
       write(c);
       $('added').innerHTML = `${esc(t('added'))} <a href="cart.html">${esc(t('view_cart', { n: count() }))}</a>`;
@@ -124,6 +143,7 @@
       <a class="btn sh-pay${short ? ' disabled' : ''}" href="checkout.html"${short ? ' aria-disabled="true" tabindex="-1"' : ''}>${esc(t('checkout'))}</a>`;
   }
   if (cartEl) {
+    setBuyNow(null);   // back at the cart: checkout is for the whole cart again
     cartEl.addEventListener('click', e => {
       const li = e.target.closest('.sh-line'); if (!li) return;
       const c = read(), i = c.findIndex(x => x.sku === li.dataset.sku); if (i < 0) return;
@@ -183,15 +203,18 @@
       const sel = co.elements.state;
       c.states.forEach(s => sel.add(new Option(s, s)));
       account();
-      const lines = cartLines(c);
+      const one = buyNow(), m = bySku(c);
+      const lines = one ? one.map(i => { const x = m.get(i.sku); return x && { ...x, qty: Math.min(i.qty, MAX) }; }).filter(Boolean) : cartLines(c);
+      if (one && !lines.length) setBuyNow(null);
       if (!lines.length) { co.innerHTML = empty(); return; }
-      catalogue = c; cartNow = lines;
+      catalogue = c; cartNow = lines; single = !!one;
       drawSummary();
       if (coupon) applyCoupon(coupon.code, true);
     }).catch(e => { err.textContent = msg(e); });
 
     // ---- coupon (the server checks the code and works out the discount) ----
-    let catalogue = null, cartNow = [], coupon = null;
+    let catalogue = null, cartNow = [], coupon = null, single = false;
+    const items = () => cartNow.map(l => ({ sku: l.v.sku, qty: l.qty }));   // what is being bought: the cart, or the Buy now pack
     try { const c = JSON.parse(sessionStorage.getItem('pn_coupon') || 'null'); if (c && typeof c.code === 'string') coupon = { code: c.code, discount: 0 }; } catch { }
     const keepCoupon = () => { try { coupon ? sessionStorage.setItem('pn_coupon', JSON.stringify({ code: coupon.code })) : sessionStorage.removeItem('pn_coupon'); } catch { } };
     const couponMsg = e => {
@@ -207,7 +230,7 @@
           ? `<p class="sh-ok" role="status">${esc(t('coupon_ok', { code: coupon.code, p: rupees(coupon.discount) }))}</p><button type="button" class="sh-link" id="coupon-remove">${esc(t('remove_coupon'))}</button>`
           : `<label>${esc(t('l_coupon'))}<span class="sh-coupon-row"><input id="coupon-code" name="coupon" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" value="${esc(coupon ? coupon.code : '')}"><button type="button" class="btn small plain" id="coupon-apply">${esc(t('apply'))}</button></span></label>`}
           <p class="sh-err" id="coupon-err" role="alert">${bad ? esc(note) : ''}</p></div>
-        ${totalRows(c, x)}<p class="sh-hint"><a href="cart.html">${esc(t('change_cart'))}</a></p>`;
+        ${totalRows(c, x)}<p class="sh-hint">${single ? `<a href="${esc(lines[0].p.slug)}.html">${esc(t('change_qty'))}</a>` : `<a href="cart.html">${esc(t('change_cart'))}</a>`}</p>`;
       const ap = $('coupon-apply'), rm = $('coupon-remove'), inp = $('coupon-code');
       if (ap) ap.addEventListener('click', () => applyCoupon(inp.value));
       if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(inp.value); } });
@@ -218,7 +241,7 @@
       if (!code) return;
       const f = co.elements;
       try {
-        const q = await api('/api/quote', { method: 'POST', body: JSON.stringify({ items: read(), coupon: code, customer: { email: f.email.value, phone: f.phone.value } }) });
+        const q = await api('/api/quote', { method: 'POST', body: JSON.stringify({ items: items(), coupon: code, customer: { email: f.email.value, phone: f.phone.value } }) });
         coupon = { code: q.coupon, discount: q.discount };
         keepCoupon(); drawSummary();
       } catch (e) {
@@ -234,7 +257,7 @@
       const f = co.elements, customer = {};
       ['name', 'phone', 'email', 'address1', 'address2', 'city', 'pincode', 'state'].forEach(k => { customer[k] = f[k].value; });
       try {
-        const r = await api('/api/checkout', { method: 'POST', body: JSON.stringify({ items: read(), customer, lang: L, save_address: !!(saveBox && saveBox.checked), coupon: coupon && coupon.discount ? coupon.code : '' }) });
+        const r = await api('/api/checkout', { method: 'POST', body: JSON.stringify({ items: items(), customer, lang: L, save_address: !!(saveBox && saveBox.checked), coupon: coupon && coupon.discount ? coupon.code : '' }) });
         coupon = null; keepCoupon();
         location.href = `pay.html#o=${r.order}&t=${r.token}`;
       } catch (x) {
@@ -262,7 +285,7 @@
       ok.disabled = bad.disabled = true; err.textContent = '';
       try {
         const r = await api('/api/pay/mock', { method: 'POST', body: JSON.stringify({ order: o, token: tk, outcome }) });
-        if (r.status === 'paid' || r.status === 'paid_review') write([]);
+        if (r.status === 'paid' || r.status === 'paid_review') { if (buyNow()) setBuyNow(null); else write([]); }
         go();
       } catch (e) { err.textContent = msg(e); ok.disabled = bad.disabled = false; }
     };

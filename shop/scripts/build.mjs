@@ -98,7 +98,7 @@ ${footer}
       <fieldset><legend>${esc(T.choose_pack)}</legend>${opts}</fieldset>
       <div class="sh-qty"><label for="qty">${esc(T.qty)}</label><button type="button" data-step="-1" aria-label="${esc(T.one_less)}">−</button><input id="qty" name="qty" type="number" min="1" max="10" value="1" inputmode="numeric"><button type="button" data-step="1" aria-label="${esc(T.one_more)}">+</button></div>
       <p class="sh-stock" id="stock-note" aria-live="polite"></p>
-      <button class="btn sh-add" type="submit">${esc(T.add_to_cart)}</button>
+      <div class="sh-buttons"><button class="btn sh-add" type="submit">${esc(T.add_to_cart)}</button><button class="btn sh-now" type="submit" data-buy-now>${esc(T.buy_now)}</button></div>
       <p class="sh-added" id="added" role="status"></p>
     </form>
     <p class="sh-note">${esc(T.price_note)}</p>
