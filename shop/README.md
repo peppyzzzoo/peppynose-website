@@ -33,6 +33,11 @@ To switch sending on:
 
 Emails go out right after a payment or a status change, and a Cron Trigger every 10 minutes retries the ones that failed, up to 5 tries each (admin → Messages shows sent / waiting / FAILED with the error). Each email is claimed before sending, so none is sent twice. Order links in emails use `SHOP_URL` (default `https://api.peppynose.com`). Emails saved before step 2 are sent too; the migration file shows how to skip them.
 
+## Discount coupons
+Shop admin → **Coupons**: add a code (e.g. `FIRST10`), % off (with an optional cap) or ₹ off, and optional rules: minimum order, start and end date, how many orders can use it, once per customer (same email or mobile). Pause or resume it there; the list shows how many paid orders used each code.
+
+Customers type the code at checkout. `src/coupons.js` works out the discount on the server; the browser only sends the code. It comes off the items, not delivery, and free delivery is judged on what is paid after the discount. A use counts when the order is paid, so an unpaid order does not use up a limited coupon. The order page, the admin order and the GST invoice show the discount; the invoice works out GST on each line after its share of the discount. Needs migration 007 on a live database.
+
 ## Opening the shop to the public
 One switch on the live Worker: `SHOP_LIVE = "1"` (in `wrangler.toml` `[vars]`, or in the Cloudflare dashboard). It only counts when real payments are on too: `PAYMENT_MODE = "razorpay"` and both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` set as secrets (`src/worker.js` `shopLive`). Then:
 - `GET /api/catalogue` returns `live: true`.
@@ -111,6 +116,8 @@ Nothing here is deployed by this change. The www CNAME stays on GitHub Pages. Do
    npx wrangler d1 execute peppynose_shop --remote --file=db/auth-migration-003.sql
    npx wrangler d1 execute peppynose_shop --remote --file=db/auth-migration-004.sql
    npx wrangler d1 execute peppynose_shop --remote --file=db/auth-migration-005.sql
+   npx wrangler d1 execute peppynose_shop --remote --file=db/auth-migration-006.sql
+   npx wrangler d1 execute peppynose_shop --remote --file=db/auth-migration-007.sql
    ```
    `auth-migration-002.sql` only adds `username` and `mobile` (`ALTER TABLE`) and the `auth_otps` table (`CREATE TABLE IF NOT EXISTS`), plus unique indexes. It does not drop anything. SQLite cannot add a column with `IF NOT EXISTS`; running those two `ALTER` lines again stops with "duplicate column name" and leaves the data as it is. Skip 002 if this database was created from an older `schema.sql` that already had those columns.
    `auth-migration-003.sql` rebuilds the `users` table so email, username, mobile, name and `password_hash` can be empty, and adds `google_sub` and `profile_complete`. Sessions stay. Existing rows that already have a name and an email are marked complete so those people are not sent to the details page. Run it once. A second run clears `google_sub`. Skip 003 if this database was created from the current `schema.sql` (it already has those columns). `auth-migration-004.sql` only adds `email_verified` (`ALTER TABLE`). Every existing email starts unverified. A Google sign-in marks its email verified; an email typed on the details page is unverified, so a Google sign-in for that address takes it off the other account (which is asked for its details again) instead of being refused. The two accounts are never linked. A second run stops with "duplicate column name" and changes nothing. Skip 004 if this database was created from the current `schema.sql`. `auth-migration-005.sql` only adds columns and tables: `orders.user_id` (orders on the account), `sessions.device` (one login per device), and the `addresses` and `tracker_data` tables. Old orders stay without an account. A second run stops with "duplicate column name" and changes nothing. Skip 005 if this database was created from the current `schema.sql`. Do not run `db/schema.sql` on a live database. It drops every shop table. A brand-new empty database can use `schema.sql` instead. This change does not run any of these files on the live database.
