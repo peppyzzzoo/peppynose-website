@@ -68,13 +68,15 @@ async function settings(db) {
 async function catalogue(env) {
   const [p, v, s] = await Promise.all([
     env.DB.prepare('SELECT slug, category, data FROM products WHERE active = 1 ORDER BY sort').all(),
-    env.DB.prepare('SELECT sku, product_slug, label, price, stock, mrp FROM variants ORDER BY sort').all(),
+    env.DB.prepare('SELECT sku, product_slug, label, price, stock, mrp, amazon, flipkart FROM variants ORDER BY sort').all(),
     settings(env.DB)
   ]);
   return {
     products: p.results.map(r => ({
       slug: r.slug, category: r.category, ...JSON.parse(r.data),
-      variants: v.results.filter(x => x.product_slug === r.slug).map(x => ({ sku: x.sku, label: JSON.parse(x.label), price: x.price, mrp: x.mrp, stock: Math.min(x.stock, MAX_QTY) }))
+      // amazon / flipkart: the same pack's marketplace links, so the website (shop-link.js)
+      // can swap each "Check price" button for this pack's Add to cart / Buy now.
+      variants: v.results.filter(x => x.product_slug === r.slug).map(x => ({ sku: x.sku, label: JSON.parse(x.label), price: x.price, mrp: x.mrp, stock: Math.min(x.stock, MAX_QTY), amazon: x.amazon || '', flipkart: x.flipkart || '' }))
     })),
     shipping: { fee: +s.shipping_fee, free_above: +s.free_shipping_above },
     states: STATES,

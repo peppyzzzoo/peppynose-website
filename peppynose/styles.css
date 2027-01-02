@@ -1148,11 +1148,8 @@ button.auth-skip-btn:focus-visible, button.auth-resend:focus-visible, #otp-reque
   }
   .bar:has(> .lang-switch) > .pn-auth { grid-area: auth; justify-self: end; margin: 0 6px 0 0; }
 }
-/* "Buy from Peppynose" (shop-link.js): shown only when the shop is open */
-.btn.pn-shop-btn { background: var(--shop-buy); color: #fff; width: 100%; justify-content: center; text-align: center; }
-.card .btn.pn-shop-btn { margin: 0 0 12px; }
-.pn-shop-direct { margin: 4px 0 8px; }
-.pn-shop-direct .btn.pn-shop-btn { min-height: 52px; font-size: 1.05rem; }
+/* Peppynose shop buttons (shop-link.js): shown only when the shop is open; rules at the end of this file */
+.btn.pn-shop-btn, .btn.pn-cart-btn { justify-content: center; text-align: center; }
 
 
 /* ==========================================================================
@@ -1798,3 +1795,21 @@ footer {
   .nav { gap: 2px; }
   .nav a { padding: 6px 8px; font-size: .88rem; }
 }
+
+/* Peppynose shop switch-over (shop-link.js): once the shop is open, each pack shows its price and
+   two buttons. Buy now is the main green button; Add to cart is outlined in the same green. */
+.buy.pn-shop { flex-wrap: wrap; align-items: center; }
+.buy.pn-shop .pn-price { flex: 1 0 100%; font-weight: 800; color: var(--ink); font-size: 1rem; }
+.buy-big.pn-shop { grid-template-columns: 1fr 1fr; }
+.buy-big.pn-shop .pn-price { grid-column: 1 / -1; font-size: 1.35rem; font-weight: 800; color: var(--ink); }
+.pn-price { font-family: "DM Sans", "Noto Sans Tamil", "Noto Sans Devanagari", system-ui, sans-serif; }
+.pn-price s { color: var(--muted); font-weight: 500; font-size: .85em; margin-left: 4px; }
+.btn.pn-shop-btn { background: var(--shop-buy); color: #fff; border: 2px solid var(--shop-buy); }
+.btn.pn-shop-btn:hover { background: #15693a; border-color: #15693a; }
+.btn.pn-cart-btn { background: #fff; color: var(--shop-buy); border: 2px solid var(--shop-buy); }
+.btn.pn-cart-btn:hover { background: #eef8f2; }
+.buy.pn-shop .btn { flex: 1 1 0; min-width: 0; white-space: normal; }
+.mini .buy.pn-shop .btn { padding: 6px 6px; font-size: .74rem; border-radius: 14px; }
+.mini .buy.pn-shop .pn-price { font-size: .9rem; }
+.buy-big.pn-shop .btn { min-height: 56px; font-size: 1.05rem; }
+@media (max-width: 360px) { .buy-big.pn-shop { grid-template-columns: 1fr; } }

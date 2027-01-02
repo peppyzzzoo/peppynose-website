@@ -22,7 +22,13 @@ body.shop { overflow-x: hidden; }
 .shop .btn { background: var(--ink); color: var(--cream); cursor: pointer; font: inherit; font-weight: 700; }
 .shop .btn.plain { background: transparent; color: var(--ink); border-color: var(--line); }
 /* Buying and paying in our own shop: green (--shop-buy, styles.css), never Amazon's dark or Flipkart's blue. */
-.shop .btn.sh-add, .shop .btn.sh-pay { background: var(--shop-buy); color: #fff; }
+.shop .btn.sh-now, .shop .btn.sh-pay { background: var(--shop-buy); color: #fff; }
+/* Add to cart and Buy now side by side: Buy now is the main (green) button, Add to cart the outlined one. */
+.shop .btn.sh-add { background: #fff; color: var(--shop-buy); border: 2px solid var(--shop-buy); }
+.shop .btn.sh-add:hover { background: #eef8f2; }
+.sh-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sh-buttons .btn { width: 100%; min-width: 0; }
+@media (max-width: 360px) { .sh-buttons { grid-template-columns: 1fr; } }
 .shop .btn:disabled, .shop .btn.disabled { opacity: .45; pointer-events: none; }
 .sh-err { color: var(--sh-bad); font-weight: 600; }
 .sh-hint, .sh-note { color: var(--muted); font-size: .9rem; }
@@ -66,7 +72,6 @@ body.shop { overflow-x: hidden; }
 .sh-qty.small span { min-width: 22px; text-align: center; font-weight: 700; }
 .sh-stock { color: var(--sh-ok); font-weight: 600; min-height: 1.6em; margin: 0 0 10px; }
 .sh-stock.low { color: var(--sh-bad); }
-.sh-add { width: 100%; }
 .sh-added { min-height: 1.6em; font-weight: 600; }
 .sh-also { font-size: .9rem; color: var(--muted); }
 

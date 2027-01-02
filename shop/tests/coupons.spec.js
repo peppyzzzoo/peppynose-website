@@ -68,7 +68,7 @@ test('the owner adds a coupon in the admin, and a customer saves with it at chec
 
 test('a coupon message in Tamil, and removing a coupon', async ({ page }, testInfo) => {
   await page.goto('/ta/shop/foam-mat.html');
-  await page.locator('#buy-form button[type=submit]').click();
+  await page.locator('#buy-form button.sh-add').click();
   await page.goto('/ta/shop/checkout.html');
   await page.locator('#coupon-code').fill('NOPE');
   await page.locator('#coupon-apply').click();
